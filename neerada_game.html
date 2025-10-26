@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neerada Educational Game</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Tone.js for sound generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        /* Custom styles for a friendly, kindergarten-appropriate feel */
+        :root {
+            --primary-color: #3b82f6; /* Blue for contrast (Used for borders/shadows/main text) */
+            --secondary-color: #fcd34d; /* Bright Yellow for options buttons */
+            --background-color: #f7f3f0; /* Off-White */
+            --correct-color: #10b981; /* Emerald Green */
+            --incorrect-color: #ef4444; /* Red */
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background-color);
+        }
+
+        .game-card {
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+            border: 4px solid var(--primary-color);
+            /* Removed fixed button clearance padding */
+        }
+
+        .option-button {
+            transition: all 0.1s ease-in-out;
+            /* Large, touch-friendly size */
+            height: 120px;
+            font-size: 1.5rem;
+            font-weight: 700;
+            box-shadow: 0 4px 0 var(--primary-color); /* 3D effect */
+        }
+        .option-button:active {
+            box-shadow: 0 1px 0 var(--primary-color);
+            transform: translateY(3px);
+        }
+
+        /* Splash screen gradient */
+        .splash-gradient {
+            background-image: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);
+        }
+        
+        /* Font simulation for "Super Mario" block aesthetic */
+        .mario-font {
+            font-family: Arial, sans-serif; /* Fallback */
+            text-shadow: 4px 4px #000000;
+            line-height: 1;
+        }
+        
+        /* Removed all overrides for disabled next button as it's now always enabled and non-floating */
+
+        /* Responsive adjustments */
+        @media (max-width: 640px) {
+            .option-button {
+                height: 80px;
+                font-size: 1.25rem;
+            }
+            .mario-font {
+                font-size: 3rem;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- SPLASH SCREEN -->
+    <div id="splash-screen" class="splash-gradient fixed inset-0 z-50 flex flex-col items-center justify-center text-white p-8">
+        <div id="school-studio" class="mario-font text-5xl md:text-7xl font-extrabold tracking-widest text-shadow-lg mb-12 text-center">
+            NEERADA SCHOOL Studios
+        </div>
+        <div id="loading-area" class="w-full max-w-sm">
+            <div class="h-6 bg-white/30 rounded-full overflow-hidden shadow-inner">
+                <div id="loading-bar" class="h-full bg-yellow-400 transition-all duration-300 flex items-center justify-center font-bold text-sm text-gray-800" style="width: 0%;">
+                    0%
+                </div>
+            </div>
+            <p id="loading-text" class="text-center mt-4 text-lg font-semibold">Loading fun...</p>
+        </div>
+        
+        <!-- START GAME BUTTON (Visible after 100% loading) -->
+        <button id="start-button" class="mt-12 py-3 px-8 text-xl font-extrabold bg-red-500 hover:bg-red-600 text-white rounded-xl shadow-lg transition duration-150 transform hover:scale-110 hidden" onclick="startAudioAndGame()">
+            START GAME
+        </button>
+    </div>
+
+    <!-- Game Container -->
+    <div id="quiz-container" class="game-card bg-white p-6 md:p-10 rounded-3xl w-full max-w-xl relative hidden">
+        
+        <!-- Controls (Top Right) -->
+        <div class="absolute top-4 right-4 flex space-x-2 z-10">
+            <!-- Sound Toggle -->
+            <button id="sound-toggle" class="text-sm p-1 w-8 h-8 flex items-center justify-center rounded-lg border-2 shadow bg-indigo-500 text-white border-indigo-500" onclick="toggleSound()">
+                🔈
+            </button>
+            <!-- US Flag for English -->
+            <button id="lang-en" class="text-sm p-1 w-8 h-8 flex items-center justify-center rounded-lg border-2 shadow" onclick="setLanguage('en')">🇺🇸</button>
+            <!-- Lao Flag for Lao -->
+            <button id="lang-la" class="text-sm p-1 w-8 h-8 flex items-center justify-center rounded-lg border-2 shadow" onclick="setLanguage('la')">🇱🇦</button>
+        </div>
+
+        <h1 id="main-title" class="text-3xl md:text-4xl font-extrabold text-gray-800 text-center mb-6 pt-10">Picture Fun Quiz</h1>
+
+        <!-- Score and Progress -->
+        <div id="status-area" class="flex justify-between items-center text-lg font-semibold mb-6">
+            <span id="score-display" class="text-green-600">Score: 0</span>
+            <span id="progress-display" class="text-indigo-600">Question 1/20</span>
+        </div>
+
+        <!-- Question Area -->
+        <div id="question-area">
+            
+            <!-- Image Area: Emojis -->
+            <div class="mb-8 p-4 bg-gray-100 rounded-xl flex items-center justify-center h-60 md:h-80 border-2 border-dashed border-gray-300">
+                <div id="question-emoji" class="text-9xl md:text-[180px] leading-none"></div>
+            </div>
+
+            <h2 id="instruction-text" class="text-xl md:text-2xl font-bold text-center text-gray-700 mb-6">What is this?</h2>
+
+            <!-- Options Grid (Responsive) -->
+            <div id="options-grid" class="grid grid-cols-2 gap-4">
+                <!-- Buttons will be injected here -->
+            </div>
+            
+            <!-- Message Box for Feedback -->
+            <div id="message-box" class="mt-6 text-center text-xl font-bold h-8"></div>
+            
+            <!-- Next Question Button (Non-Floating, always visible, enabled, fixed colors) -->
+            <div class="mt-8">
+                <button id="next-button" 
+                    class="w-full py-3 text-xl font-extrabold shadow-lg transition duration-150 rounded-xl bg-blue-300 text-black hover:bg-blue-400" 
+                    onclick="nextQuestion()">
+                    Next Question
+                </button>
+            </div>
+            <!-- Removed: Padding spacer that was h-16 md:h-20 -->
+        </div>
+
+        <!-- Results Area (Hidden initially) -->
+        <div id="results-area" class="text-center p-8 hidden">
+            <h2 id="results-title" class="text-4xl font-extrabold text-indigo-700 mb-4">Quiz Finished!</h2>
+            <p id="final-score-text" class="text-2xl font-semibold text-gray-800 mb-8">You got X out of 20 correct!</p>
+            <button id="play-again-button" class="py-4 px-8 bg-primary-color hover:bg-red-500 text-white font-extrabold rounded-2xl text-xl shadow-xl transition duration-150 transform hover:scale-105" onclick="initGame()">
+                Play Again
+            </button>
+        </div>
+
+        <!-- Copyright Footer -->
+        <div id="copyright-footer" class="text-center text-xs text-gray-500 mt-6 pt-4 border-t border-gray-200">
+            <!-- Content will be inserted here by JavaScript -->
+        </div>
+
+    </div>
+
+
+    <script>
+        // Game Data (20 Questions)
+        const quizData = [
+            { id: 1, emoji: "🐶", correctAnswer: "DOG", options: ["CAT", "DOG", "BIRD"] },
+            { id: 2, emoji: "🍎", correctAnswer: "APPLE", options: ["BANANA", "ORANGE", "APPLE"] },
+            { id: 3, emoji: "🚗", correctAnswer: "CAR", options: ["BUS", "CAR", "BIKE"] },
+            { id: 4, emoji: "☀️", correctAnswer: "SUN", options: ["MOON", "SUN", "CLOUD"] },
+            { id: 5, emoji: "🏠", correctAnswer: "HOUSE", options: ["TREE", "SHOE", "HOUSE"] },
+            { id: 6, emoji: "⚽", correctAnswer: "BALL", options: ["BOOK", "HAT", "BALL"] },
+            { id: 7, emoji: "🐟", correctAnswer: "FISH", options: ["FROG", "DUCK", "FISH"] },
+            { id: 8, emoji: "🌸", correctAnswer: "FLOWER", options: ["GRASS", "FLOWER", "ROCK"] },
+            { id: 9, emoji: "🔑", correctAnswer: "KEY", options: ["BAG", "COIN", "KEY"] }, // FIX: Changed LOCK to BAG
+            { id: 10, emoji: "👟", correctAnswer: "SHOE", options: ["SOCK", "GLOVE", "SHOE"] },
+            { id: 11, emoji: "🦒", correctAnswer: "GIRAFFE", options: ["ELEPHANT", "GIRAFFE", "ZEBRA"] },
+            { id: 12, emoji: "🥛", correctAnswer: "MILK", options: ["WATER", "JUICE", "MILK"] },
+            { id: 13, emoji: "🌙", correctAnswer: "MOON", options: ["STAR", "COMET", "MOON"] },
+            { id: 14, emoji: "🍍", correctAnswer: "PINEAPPLE", options: ["PEAR", "PINEAPPLE", "GRAPE"] },
+            { id: 15, emoji: "🐥", correctAnswer: "CHICKEN", options: ["DUCK", "PIG", "CHICKEN"] },
+            { id: 16, emoji: "🌳", correctAnswer: "TREE", options: ["BUSH", "FLOWER", "TREE"] },
+            { id: 17, emoji: "🖍️", correctAnswer: "CRAYON", options: ["PENCIL", "CRAYON", "ERASER"] },
+            { id: 18, emoji: "👑", correctAnswer: "CROWN", options: ["HAT", "CROWN", "RING"] },
+            { id: 19, emoji: "🍇", correctAnswer: "GRAPE", options: ["KIWI", "GRAPE", "CHERRY"] }, // FIX: Changed STRAWBERRY to GRAPE
+            { id: 20, emoji: "🧸", correctAnswer: "TEDDY", options: ["BLOCK", "TEDDY", "ROBOT"] } 
+        ];
+
+        // --- LANGUAGE DATA ---
+        const languageData = {
+            en: {
+                title: "Picture Fun Quiz",
+                instruction: "What is this?",
+                score: "Score:",
+                question: "Question",
+                next: "Next Question",
+                finished: "Quiz Finished!",
+                youGot: "You got",
+                outOf: "out of",
+                playAgain: "Play Again",
+                correct: "🥳 Correct! Good job!",
+                incorrect: "😔 Try again next time.",
+                loadingFun: "Loading fun...",
+                almostReady: "Almost ready!",
+                startGame: "START GAME",
+                // Answer translations: Key is the English answer, Value is the displayed text
+                translations: {
+                    "DOG": "DOG", "CAT": "CAT", "BIRD": "BIRD",
+                    "APPLE": "APPLE", "BANANA": "BANANA", "ORANGE": "ORANGE",
+                    "CAR": "CAR", "BUS": "BUS", "BIKE": "BIKE",
+                    "SUN": "SUN", "MOON": "MOON", "CLOUD": "CLOUD",
+                    "HOUSE": "HOUSE", "TREE": "TREE", "SHOE": "SHOE",
+                    "BALL": "BALL", "BOOK": "BOOK", "HAT": "HAT",
+                    "FISH": "FISH", "FROG": "FROG", "DUCK": "DUCK",
+                    "FLOWER": "FLOWER", "GRASS": "GRASS", "ROCK": "ROCK",
+                    "KEY": "KEY", "COIN": "COIN", 
+                    "SHOE": "SHOE", "SOCK": "SOCK", "GLOVE": "GLOVE",
+                    "GIRAFFE": "GIRAFFE", "ELEPHANT": "ELEPHANT", "ZEBRA": "ZEBRA",
+                    "MILK": "MILK", "WATER": "WATER", "JUICE": "JUICE",
+                    "STAR": "STAR", "COMET": "COMET",
+                    "PINEAPPLE": "PINEAPPLE", "PEAR": "PEAR", "GRAPE": "GRAPE", // GRAPE added here
+                    "CHICKEN": "CHICKEN", "PIG": "PIG",
+                    "BUSH": "BUSH",
+                    "CRAYON": "CRAYON", "PENCIL": "PENCIL", "ERASER": "ERASER",
+                    "CROWN": "CROWN", "RING": "RING",
+                    "STRAWBERRY": "STRAWBERRY", "RASPBERRY": "RASPBERRY", "CHERRY": "CHERRY", // Left for other questions/options
+                    "TEDDY": "TEDDY", "DOLL": "DOLL", "ROBOT": "ROBOT",
+                    "KIWI": "KIWI", 
+                    "BLOCK": "BLOCK",
+                    "BAG": "BAG", 
+                    "LOCK": "LOCK" 
+                }
+            },
+            la: {
+                title: "ແບບສອບຖາມຮູບພາບມ່ວນໆ",
+                instruction: "ນີ້ແມ່ນຫຍັງ?",
+                score: "ຄະແນນ:",
+                question: "ຄໍາຖາມ",
+                next: "ຄໍາຖາມຕໍ່ໄປ",
+                finished: "ສໍາເລັດການສອບຖາມ!",
+                youGot: "ທ່ານໄດ້",
+                outOf: "ຈາກທັງໝົດ",
+                playAgain: "ຫຼິ້ນອີກຄັ້ງ",
+                correct: "🥳 ຖືກຕ້ອງ! ເກັ່ງຫຼາຍ!",
+                incorrect: "😔 ລອງໃໝ່ອີກຄັ້ງ.",
+                loadingFun: "ກໍາລັງໂຫຼດຄວາມມ່ວນ...",
+                almostReady: "ເກືອບພ້ອມແລ້ວ!",
+                startGame: "ເລີ່ມເກມ",
+                // Answer translations (Updated and verified)
+                translations: {
+                    "DOG": "ໝາ", "CAT": "ແມວ", "BIRD": "ນົກ",
+                    "APPLE": "ໝາກແອັບເປິ້ນ", "BANANA": "ໝາກກ້ວຍ", "ORANGE": "ໝາກກ້ຽງ",
+                    "CAR": "ລົດ", "BUS": "ລົດເມ", "BIKE": "ລົດຖີບ",
+                    "SUN": "ຕາເວັນ", "MOON": "ດວງຈັນ", "CLOUD": "ເມກ",
+                    "HOUSE": "ເຮືອນ", "TREE": "ຕົ້ນໄມ້", "SHOE": "ເກີບ",
+                    "BALL": "ໝາກບານ", "BOOK": "ປຶ້ມ", "HAT": "ໝວກ",
+                    "FISH": "ປາ", "FROG": "ກົບ", "DUCK": "ເປັດ",
+                    "FLOWER": "ດອກໄມ້", "GRASS": "ຫຍ້າ", "ROCK": "ຫີນ",
+                    "KEY": "ກະແຈ", "COIN": "ຫຼຽນ", 
+                    "SHOE": "ເກີບ", "SOCK": "ຖົງຕີນ", "GLOVE": "ຖົງມື",
+                    "GIRAFFE": "ຢີຣາຟ", "ELEPHANT": "ຊ້າງ", "ZEBRA": "ມ້າລາຍ",
+                    "MILK": "ນົມ", "WATER": "ນ້ຳ", "JUICE": "ນ້ຳໝາກໄມ້",
+                    "STAR": "ດາວ", "COMET": "ດາວຫາງ",
+                    "PINEAPPLE": "ໝາກນັດ", "PEAR": "ໝາກສີດາ", "GRAPE": "ໝາກອາງຸ່ນ", // GRAPE translation confirmed
+                    "CHICKEN": "ໄກ່", "PIG": "ໝູ",
+                    "BUSH": "ພຸ່ມໄມ້",
+                    "CRAYON": "ສໍສີ", "PENCIL": "ສໍດໍາ", "ERASER": "ຢາງລຶບ",
+                    "CROWN": "ມົງກຸດ", "RING": "ແຫວນ",
+                    "STRAWBERRY": "ໝາກເຟືອງ", "CHERRY": "ໝາກຈອງ", // Left for other options
+                    "KIWI": "ໝາກກີວີ", 
+                    "TEDDY": "ຕຸກກະຕາໝີ", 
+                    "BLOCK": "ບລັອກ",
+                    "ROBOT": "ໂຣໂບ",
+                    "BAG": "ຖົງ", 
+                    "LOCK": "ແມ່ກະແຈ" 
+                }
+            }
+        };
+
+        // Game State
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let hasAnswered = false; 
+        let currentLang = 'en'; 
+        let isSoundEnabled = true;
+
+        // Tone.js Sound Setup (Global Synths)
+        let correctSynth, incorrectSynth, bgMusic;
+        
+        // DOM Elements
+        const questionEmoji = document.getElementById('question-emoji'); 
+        const optionsGrid = document.getElementById('options-grid');
+        const scoreDisplay = document.getElementById('score-display');
+        const progressDisplay = document.getElementById('progress-display');
+        const messageBox = document.getElementById('message-box');
+        const nextButton = document.getElementById('next-button');
+        const questionArea = document.getElementById('question-area');
+        const resultsArea = document.getElementById('results-area');
+        const finalScoreText = document.getElementById('final-score-text');
+        const langEnButton = document.getElementById('lang-en');
+        const langLaButton = document.getElementById('lang-la');
+        const soundToggleButton = document.getElementById('sound-toggle');
+        const mainTitle = document.getElementById('main-title');
+        const instructionText = document.getElementById('instruction-text');
+        const resultsTitle = document.getElementById('results-title');
+        const playAgainButton = document.getElementById('play-again-button');
+        const splashScreen = document.getElementById('splash-screen');
+        const quizContainer = document.getElementById('quiz-container');
+        const loadingArea = document.getElementById('loading-area');
+        const startButton = document.getElementById('start-button');
+        const copyrightFooter = document.getElementById('copyright-footer');
+
+
+        // --- SOUND FUNCTIONS ---
+
+        /**
+         * Initializes Tone.js synths and starts background music loop. Must be called after user interaction.
+         */
+        function setupAudio() {
+            if (correctSynth && incorrectSynth && bgMusic) return;
+
+            // Jolly, bell-like sound for correct
+            correctSynth = new Tone.Synth({
+                oscillator: { type: "triangle" },
+                envelope: { attack: 0.005, decay: 0.2, sustain: 0.01, release: 0.5 }
+            }).toDestination();
+
+            // Buzz/Noise for incorrect
+            incorrectSynth = new Tone.NoiseSynth({
+                noise: { type: "pink" },
+                envelope: { attack: 0.005, decay: 0.1, sustain: 0, release: 0.2 }
+            }).toDestination();
+
+            // Jolly Background Music Synth (Polyphonic)
+            bgMusic = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "square" },
+                envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.3 },
+                volume: -15 // Keep background music subtle
+            }).toDestination();
+
+            // Background Music Loop
+            const notes = ["C4", "E4", "G4", "C5", "G4", "E4", "C4", "G3"]; // Simple, jolly arpeggio
+            let noteIndex = 0;
+
+            Tone.Transport.scheduleRepeat(time => {
+                if (isSoundEnabled) {
+                    const note = notes[noteIndex % notes.length];
+                    bgMusic.triggerAttackRelease(note, "8n", time);
+                    noteIndex++;
+                }
+            }, "4n"); // Repeat every quarter note
+            
+            // Start the transport loop
+            Tone.Transport.start();
+        }
+
+        function playCorrectSound() {
+            if (isSoundEnabled) {
+                if (Tone.context.state !== 'running') Tone.start();
+                correctSynth.triggerAttackRelease("C5", "8n");
+                correctSynth.triggerAttackRelease("E5", "8n", Tone.now() + 0.1);
+                correctSynth.triggerAttackRelease("G5", "4n", Tone.now() + 0.2);
+            }
+        }
+
+        function playIncorrectSound() {
+            if (isSoundEnabled) {
+                if (Tone.context.state !== 'running') Tone.start();
+                incorrectSynth.triggerAttackRelease("4n");
+            }
+        }
+
+        function toggleSound() {
+            isSoundEnabled = !isSoundEnabled;
+            soundToggleButton.textContent = isSoundEnabled ? '🔈' : '🔇';
+            
+            // Manage Tone.Transport (Background Music)
+            if (isSoundEnabled) {
+                 // Tone.start() handles resuming the context if suspended
+                 if (Tone.context.state !== 'running') Tone.start();
+                 Tone.Transport.start();
+                soundToggleButton.classList.remove('bg-gray-400');
+                soundToggleButton.classList.add('bg-indigo-500', 'text-white', 'border-indigo-500');
+            } else {
+                 Tone.Transport.pause();
+                soundToggleButton.classList.remove('bg-indigo-500', 'text-white', 'border-indigo-500');
+                soundToggleButton.classList.add('bg-gray-400');
+            }
+        }
+        
+        /**
+         * Starts the audio context and the game after a user click on the START GAME button.
+         */
+        function startAudioAndGame() {
+            // Tone.start() attempts to resume or start the audio context, which is required after user interaction.
+            Tone.start().then(() => {
+                console.log("Audio context started/resumed successfully.");
+                setupAudio();
+            }).catch(e => {
+                console.error("Failed to start Tone.js audio context:", e);
+                // Attempt setup anyway, as audio context might still be available in a suspended state.
+                setupAudio();
+            });
+
+            // Hide splash screen and start game
+            splashScreen.classList.add('hidden');
+            initGame();
+        }
+
+
+        // --- CORE GAME LOGIC ---
+
+        // Utility to shuffle an array (Fisher-Yates)
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        /**
+         * Sets the language of the application and reloads the current view.
+         * @param {string} lang - 'en' or 'la'.
+         */
+        function setLanguage(lang) {
+            currentLang = lang;
+            const langData = languageData[currentLang];
+
+            // 1. Update UI static elements
+            mainTitle.textContent = langData.title;
+            instructionText.textContent = langData.instruction;
+            nextButton.textContent = langData.next;
+            resultsTitle.textContent = langData.finished;
+            playAgainButton.textContent = langData.playAgain;
+            startButton.textContent = langData.startGame; // Update Start Button text
+
+            // 2. Update the language toggle button styles
+            langEnButton.classList.remove('bg-indigo-500', 'text-white', 'border-indigo-500');
+            langLaButton.classList.remove('bg-indigo-500', 'text-white', 'border-indigo-500');
+            langEnButton.classList.add('border-gray-300', 'text-gray-500', 'hover:bg-gray-100');
+            langLaButton.classList.add('border-gray-300', 'text-gray-500', 'hover:bg-gray-100');
+
+            if (lang === 'en') {
+                langEnButton.classList.add('bg-indigo-500', 'text-white', 'border-indigo-500');
+                langEnButton.classList.remove('border-gray-300', 'text-gray-500', 'hover:bg-gray-100');
+            } else {
+                langLaButton.classList.add('bg-indigo-500', 'text-white', 'border-indigo-500');
+                langLaButton.classList.remove('border-gray-300', 'text-gray-500', 'hover:bg-gray-100');
+            }
+
+            // 3. Reload view to update dynamic content (score, progress, options)
+            if (questionArea.classList.contains('hidden') && !resultsArea.classList.contains('hidden')) {
+                showResults(); // Update results screen if quiz is finished
+            } else if (!quizContainer.classList.contains('hidden')) {
+                loadQuestion(); // Update current question options
+            }
+        }
+
+
+        /**
+         * Initializes or resets the game state.
+         */
+        function initGame() {
+            
+            // Set initial language (will apply translations)
+            setLanguage(currentLang); 
+            // Ensure sound toggle state is reflected
+            if (isSoundEnabled) {
+                soundToggleButton.textContent = '🔈';
+            } else {
+                 soundToggleButton.textContent = '🔇';
+                 soundToggleButton.classList.remove('bg-indigo-500', 'text-white', 'border-indigo-500');
+                 soundToggleButton.classList.add('bg-gray-400');
+            }
+
+            // Shuffle the quiz order for variety
+            shuffle(quizData);
+
+            currentQuestionIndex = 0;
+            score = 0;
+            hasAnswered = false;
+
+            // Show game area, hide results
+            quizContainer.classList.remove('hidden');
+            questionArea.classList.remove('hidden');
+            resultsArea.classList.add('hidden');
+            
+            // Show Next Button (it is now inside the flow, not fixed)
+            // The button is permanently visible, so we only need to ensure the parent is visible
+            
+            messageBox.textContent = '';
+            
+            loadQuestion();
+        }
+
+        /**
+         * Loads and displays the current question.
+         */
+        function loadQuestion() {
+            if (currentQuestionIndex >= quizData.length) {
+                showResults();
+                return;
+            }
+
+            const currentQ = quizData[currentQuestionIndex];
+            const langData = languageData[currentLang];
+            
+            // Reset state for new question
+            hasAnswered = false;
+            optionsGrid.innerHTML = '';
+            
+            // Next button is VISIBLE and always clickable, as requested.
+            // Removed: nextButton.disabled = true;
+            messageBox.textContent = '';
+            
+            // Update displays
+            scoreDisplay.textContent = `${langData.score} ${score}`;
+            progressDisplay.textContent = `${langData.question} ${currentQuestionIndex + 1}/${quizData.length}`;
+            
+            // Set the emoji content
+            questionEmoji.textContent = currentQ.emoji;
+
+            // Create option buttons
+            const shuffledOptions = shuffle([...currentQ.options]);
+
+            shuffledOptions.forEach(optionKey => {
+                const translatedOption = langData.translations[optionKey];
+
+                const button = document.createElement('button');
+                button.textContent = translatedOption;
+                button.classList.add(
+                    'option-button', 
+                    'bg-secondary-color', 
+                    'text-gray-800', 
+                    'rounded-2xl', 
+                    'shadow-lg', 
+                    'transition', 
+                    'duration-150',
+                    'transform',
+                    'p-4'
+                );
+                // Store the original English answer key in the dataset for checking
+                button.dataset.answer = optionKey;
+                button.onclick = () => handleAnswer(optionKey, button);
+                optionsGrid.appendChild(button);
+            });
+        }
+
+        /**
+         * Checks the user's answer and provides feedback.
+         */
+        function handleAnswer(selectedAnswerKey, clickedButton) {
+            if (hasAnswered) return; 
+
+            hasAnswered = true;
+            const currentQ = quizData[currentQuestionIndex];
+            const langData = languageData[currentLang];
+            const isCorrect = selectedAnswerKey === currentQ.correctAnswer;
+            
+            // Find all buttons to disable and style
+            const buttons = optionsGrid.querySelectorAll('button');
+            buttons.forEach(button => {
+                button.disabled = true;
+                button.classList.remove('bg-secondary-color');
+                button.style.boxShadow = 'none'; // Remove 3D shadow after click
+                
+                const answerKey = button.dataset.answer;
+
+                if (answerKey === currentQ.correctAnswer) {
+                    // Correct answer (Always green)
+                    button.classList.add('bg-correct-color', 'bg-green-500');
+                    button.classList.add('animate-pulse'); // Add a small animation for correct answer
+                } else if (answerKey === selectedAnswerKey) {
+                    // Incorrect selected answer (Red)
+                    button.classList.add('bg-incorrect-color', 'bg-red-500', 'opacity-70');
+                } else {
+                    // Unselected wrong answers (Greyed out)
+                    button.classList.add('bg-gray-300', 'opacity-50');
+                }
+            });
+
+            if (isCorrect) {
+                score++;
+                messageBox.textContent = langData.correct;
+                messageBox.classList.remove('text-red-600');
+                messageBox.classList.add('text-green-600');
+                playCorrectSound();
+            } else {
+                messageBox.textContent = langData.incorrect;
+                messageBox.classList.remove('text-green-600');
+                messageBox.classList.add('text-red-600');
+                playIncorrectSound();
+            }
+
+            scoreDisplay.textContent = `${langData.score} ${score}`;
+            
+            // Next button is permanently enabled, so no change here.
+            // Removed: nextButton.disabled = false;
+        }
+
+        /**
+         * Moves to the next question.
+         */
+        function nextQuestion() {
+            currentQuestionIndex++;
+            loadQuestion();
+        }
+
+        /**
+         * Displays the final results screen.
+         */
+        function showResults() {
+            const langData = languageData[currentLang];
+
+            questionArea.classList.add('hidden');
+            resultsArea.classList.remove('hidden');
+            // The next button is inside the question area, so it gets hidden when questionArea is hidden
+            
+            const percentage = (score / quizData.length) * 100;
+            let feedback = "That was fantastic!";
+            
+            if (percentage < 50) {
+                feedback = currentLang === 'en' ? "Keep practicing, you're doing great!" : "ສືບຕໍ່ຝຶກຊ້ອມ, ທ່ານເຮັດໄດ້ດີຫຼາຍ!";
+            } else if (percentage < 90) {
+                feedback = currentLang === 'en' ? "Awesome work! Almost perfect!" : "ສຸດຍອດ! ເກືອບສົມບູນແບບ!";
+            } else {
+                feedback = currentLang === 'en' ? "🌟 Perfect Score! You are a super star!" : "🌟 ຄະແນນສົມບູນ! ທ່ານເປັນດາວເດັ່ນ!";
+            }
+
+            finalScoreText.innerHTML = `${feedback}<br>${langData.youGot} <span class="text-primary-color font-extrabold">${score}</span> ${langData.outOf} ${quizData.length}!`;
+        }
+        
+        // --- SPLASH SCREEN AND LOADING ---
+
+        function showSplashScreen() {
+            const loadingBar = document.getElementById('loading-bar');
+            const loadingText = document.getElementById('loading-text');
+
+            // Reset start button visibility and text
+            startButton.classList.add('hidden');
+            startButton.textContent = languageData[currentLang].startGame; 
+
+            splashScreen.classList.remove('hidden');
+            quizContainer.classList.add('hidden');
+            // The next button is hidden when its parent (quizContainer) is hidden
+            loadingBar.style.width = '0%';
+            loadingBar.textContent = '0%';
+            loadingText.textContent = languageData[currentLang].loadingFun;
+            loadingArea.classList.remove('hidden');
+
+            let progress = 0;
+            const interval = setInterval(() => {
+                progress += 5;
+                if (progress > 100) progress = 100;
+                
+                loadingBar.style.width = `${progress}%`;
+                loadingBar.textContent = `${progress}%`;
+                loadingText.textContent = progress < 50 ? languageData[currentLang].loadingFun : languageData[currentLang].almostReady;
+
+                if (progress >= 100) {
+                    clearInterval(interval);
+                    
+                    // Hide loading bar and show START GAME button
+                    loadingArea.classList.add('hidden'); 
+                    loadingText.textContent = ''; // Clear loading text
+                    startButton.classList.remove('hidden');
+                }
+            }, 100);
+        }
+
+        // Initialize the splash screen when the page loads
+        window.onload = showSplashScreen;
+        
+        // Dynamic Copyright Year Update
+        document.addEventListener('DOMContentLoaded', () => {
+            const currentYear = new Date().getFullYear();
+            const copyrightElement = document.getElementById('copyright-footer');
+            if (copyrightElement) {
+                copyrightElement.textContent = `Copyright © Neerada School Studios ${currentYear}`;
+            }
+        });
+        
+    </script>
+</body>
+</html>
